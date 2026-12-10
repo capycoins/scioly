@@ -27,7 +27,7 @@ button:hover,.btn:hover{border-color:#34405a}
 .primary{background:var(--accent);border-color:var(--accent);color:#08101f;font-weight:600}
 button:disabled{opacity:.45;cursor:not-allowed}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-input[type=text],input[type=number],input[type=email],input[type=password]{width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--s1);color:var(--text);font:inherit}
+input[type=text],input[type=number],input[type=email],input[type=password],select{width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--s1);color:var(--text);font:inherit}
 .panel{background:var(--s1);border:1px solid var(--line);border-radius:16px}
 .stats{display:grid;grid-template-columns:repeat(3,1fr);margin:24px 0}
 .stats>div{padding:18px 22px}.stats>div+div{border-left:1px solid var(--line)}
@@ -70,6 +70,10 @@ input[type=text],input[type=number],input[type=email],input[type=password]{width
 .form label{font-size:.82rem;color:var(--mute);display:block;margin-bottom:6px}
 table{width:100%;border-collapse:collapse;font-size:.92rem}th,td{text-align:left;padding:10px 16px;border-bottom:1px solid var(--line)}th{color:var(--mute);font-weight:500;font-size:.8rem}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 tr:last-child td{border-bottom:0}.scroll{overflow-x:auto}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+.chip{padding:7px 12px;border-radius:999px;font-size:.88rem;background:var(--s1);color:var(--mute)}
+.chip[aria-pressed=true]{background:#141c33;border-color:var(--accent);color:var(--text)}
+.chip small{opacity:.65;margin-left:7px}
 footer{text-align:center;color:var(--mute);font-size:.8rem;padding:0 24px 32px}footer a{color:inherit}
 [hidden]{display:none!important}
 @media(max-width:560px){.stats{grid-template-columns:1fr}.stats>div+div{border-left:0;border-top:1px solid var(--line)}header{padding:10px 14px}.brand span{max-width:150px;line-height:1.1}main{padding:24px 16px}}
@@ -122,6 +126,15 @@ footer{text-align:center;color:var(--mute);font-size:.8rem;padding:0 24px 32px}f
     <p class="msg" id="homemsg"></p>
   </section>
 
+  <section id="setup" hidden>
+    <div class="top"><button id="setup-back">Events</button></div>
+    <h1 id="setup-title"></h1>
+    <p class="sub">Choose the subtopics that are on this year’s rules. Your choice is remembered on this device.</p>
+    <div class="row" style="margin:0"><button id="subs-all">Select all</button><button id="subs-none">Clear</button></div>
+    <div class="chips" id="chips"></div>
+    <div class="row"><button class="primary" id="setup-start">Start round</button><span class="msg" id="setup-msg" style="margin:0"></span></div>
+  </section>
+
   <section id="quiz" hidden>
     <div class="top"><button id="back">Events</button><span class="meta" id="qev"></span><span class="meta" id="streak"></span></div>
     <div class="segs" id="segs"></div>
@@ -157,6 +170,9 @@ footer{text-align:center;color:var(--mute);font-size:.8rem;padding:0 24px 32px}f
       <div style="align-self:end"><button class="primary" id="save">Save settings</button> <span class="msg" id="savemsg"></span></div>
     </div>
     <h2>Events</h2><div class="panel scroll"><table><thead><tr><th>Event</th><th class="n">Questions</th><th class="n">Attempts</th><th class="n">Accuracy</th></tr></thead><tbody id="evrows"></tbody></table></div>
+    <h2>Subtopics in this year’s rules</h2>
+    <p class="sub" style="margin-bottom:12px">Highlighted subtopics are in the rules. Click one to hide it from every player; questions tagged with a hidden subtopic stop appearing.</p>
+    <div class="panel" style="padding:16px"><select id="a-ev" aria-label="Event"></select><div class="chips" id="a-subs"></div></div>
     <h2>Recent payouts</h2><div class="panel scroll"><table><tbody id="recent"></tbody></table></div>
     <p class="msg">To import more questions, run the importer from <a href="https://github.com/capycoins/scioly/actions" target="_blank" rel="noopener">GitHub Actions</a>.</p>
   </section>
@@ -168,7 +184,7 @@ footer{text-align:center;color:var(--mute);font-size:.8rem;padding:0 24px 32px}f
 // Same Supabase project and anon key as the main capycoins site (the anon key is public by design).
 // Sign-in happens on this page, so accounts and coins are the same as on the main site.
 const SUPABASE_URL = 'https://iuvkbvfgrpxcjunizlde.supabase.co';
-const SUPABASE_ANON_KEY = 'sb_publishable_mUAmcG1Bwv9KctqTcfLdqw_W0fbmX6S';
+const SUPABASE_ANON_KEY = 'PASTE-THE-ANON-KEY-FROM-THE-MAIN-SITE';
 // If the main site sets a custom `storageKey` in createClient, set the same value here:
 const STORAGE_KEY = undefined;
 
@@ -223,7 +239,7 @@ async function loadHome() {
 function renderTiles() {
   const q = $('#find').value.trim().toLowerCase(), box = $('#tiles'); box.replaceChildren();
   S.events.filter(e => e.event.toLowerCase().includes(q)).forEach(e =>
-    box.append(h('button', { class: 'tile', style: `--h:${hue(e.event)}`, onclick: () => startRound(e.event) },
+    box.append(h('button', { class: 'tile', style: `--h:${hue(e.event)}`, onclick: () => openSetup(e.event) },
       h('i'), h('div', {}, h('b', {}, e.event), h('br'), h('span', {}, `${fmt(e.n)} questions`)))));
 }
 $('#find').oninput = renderTiles;
@@ -232,10 +248,35 @@ $('#band').onclick = e => {
   document.querySelectorAll('#band button').forEach(x => x.setAttribute('aria-pressed', x === b));
 };
 
-async function startRound(ev) {
-  S.ev = ev;
-  const { data, error } = await db.rpc('get_questions', { p_event: ev, p_limit: 10, p_band: S.band || null });
-  if (error || !data.length) { $('#homemsg').textContent = 'No questions match that event and difficulty yet.'; return; }
+const subKey = ev => 'scioly:subs:' + ev;
+function loadSubs(ev, avail) {
+  try { const v = JSON.parse(localStorage.getItem(subKey(ev))); if (Array.isArray(v)) return new Set(v.filter(x => avail.includes(x))); } catch {}
+  return new Set(avail);
+}
+function drawChips() {
+  const box = $('#chips'); box.replaceChildren();
+  S.avail.forEach(t => box.append(h('button', { class: 'chip', 'aria-pressed': S.pickedSubs.has(t), onclick: () => {
+    S.pickedSubs.has(t) ? S.pickedSubs.delete(t) : S.pickedSubs.add(t); saveSubs(); drawChips();
+  } }, t, h('small', {}, fmt(S.counts[t])))));
+  $('#setup-start').disabled = !S.pickedSubs.size;
+}
+function saveSubs() { try { localStorage.setItem(subKey(S.ev), JSON.stringify([...S.pickedSubs])); } catch {} }
+async function openSetup(ev) {
+  S.ev = ev; $('#setup-title').textContent = ev; $('#setup-msg').textContent = '';
+  const { data, error } = await db.rpc('list_subtopics', { p_event: ev });
+  if (error || !data?.length) return startRound(ev, null);   // no subtopic info: start straight away
+  S.avail = data.map(x => x.subtopic); S.counts = Object.fromEntries(data.map(x => [x.subtopic, x.n]));
+  S.pickedSubs = loadSubs(ev, S.avail); drawChips(); view('setup');
+}
+$('#setup-back').onclick = loadHome;
+$('#subs-all').onclick = () => { S.pickedSubs = new Set(S.avail); saveSubs(); drawChips(); };
+$('#subs-none').onclick = () => { S.pickedSubs = new Set(); saveSubs(); drawChips(); };
+$('#setup-start').onclick = () => startRound(S.ev, S.pickedSubs.size === S.avail.length ? null : [...S.pickedSubs]);
+
+async function startRound(ev, subs) {
+  S.ev = ev; S.subs = subs;
+  const { data, error } = await db.rpc('get_questions', { p_event: ev, p_limit: 10, p_band: S.band || null, p_subtopics: subs });
+  if (error || !data.length) { ($('#setup').hidden ? $('#homemsg') : $('#setup-msg')).textContent = 'No questions match that event, difficulty and subtopics yet.'; return; }
   S.queue = data; S.round = { n: data.length, ok: 0, earned: 0, streak: 0, marks: [] };
   $('#qev').textContent = ev; nextQ();
 }
@@ -282,7 +323,7 @@ $('#submit').onclick = async () => {
   $('#submit').hidden = true; $('#nextq').hidden = false; $('#nextq').focus();
 };
 $('#nextq').onclick = nextQ;
-$('#back').onclick = loadHome; $('#pickev').onclick = loadHome; $('#again').onclick = () => startRound(S.ev);
+$('#back').onclick = loadHome; $('#pickev').onclick = loadHome; $('#again').onclick = () => startRound(S.ev, S.subs);
 
 function finish() {
   const r = S.round, pct = r.ok / r.n;
@@ -308,9 +349,22 @@ async function loadAdmin() {
   $('#a-on').checked = s.rewards_enabled; $('#a-easy').value = s.easy_cents / 100; $('#a-med').value = s.medium_cents / 100; $('#a-hard').value = s.hard_cents / 100;
   $('#a-ucap').value = s.user_daily_cap_cents / 100; $('#a-scap').value = d.site_cap_cents / 100;
   $('#evrows').replaceChildren(...d.events.map(e => h('tr', {}, h('td', {}, e.event), h('td', { class: 'n' }, fmt(e.questions)), h('td', { class: 'n' }, fmt(e.attempts)), h('td', { class: 'n' }, e.attempts ? Math.round(100 * e.correct / e.attempts) + '%' : '–'))));
+  const sel = $('#a-ev'), keep = sel.value;
+  sel.replaceChildren(...d.events.map(e => new Option(e.event, e.event))); if (keep) sel.value = keep;
+  loadAdminSubs();
   $('#recent').replaceChildren(...d.recent.map(r => h('tr', {}, h('td', {}, r.who), h('td', { class: 'n' }, '+' + c(r.cents)), h('td', { class: 'n' }, new Date(r.at).toLocaleString()))));
   view('admin');
 }
+async function loadAdminSubs() {
+  const ev = $('#a-ev').value; if (!ev) return;
+  const { data } = await db.rpc('admin_subtopics', { p_event: ev });
+  const box = $('#a-subs'); box.replaceChildren();
+  (data || []).forEach(x => box.append(h('button', { class: 'chip', 'aria-pressed': !x.hidden, onclick: async () => {
+    const { error } = await db.rpc('admin_set_subtopic', { p_event: ev, p_subtopic: x.subtopic, p_hidden: !x.hidden });
+    if (!error) loadAdminSubs();
+  } }, x.subtopic, h('small', {}, fmt(x.n)))));
+}
+$('#a-ev').onchange = loadAdminSubs;
 $('#save').onclick = async () => {
   const k = id => Math.round(+$(id).value * 100);
   const { error } = await db.rpc('admin_save_settings', { p: { rewards_enabled: $('#a-on').checked, easy_cents: k('#a-easy'), medium_cents: k('#a-med'), hard_cents: k('#a-hard'), user_daily_cap_cents: k('#a-ucap'), site_cap_cents: k('#a-scap') } });
