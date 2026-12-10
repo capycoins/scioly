@@ -6,12 +6,21 @@ let used = 0;
 const sb = (path, init = {}) => fetch(`${U}/rest/v1/${path}`, {
   ...init, headers: { apikey: S, Authorization: `Bearer ${S}`, 'Content-Type': 'application/json', ...init.headers },
 });
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function sci(path) {
-  if (used++ >= MAX) throw new Error('request budget reached');
-  const r = await fetch(`https://www.scio.ly${path}`, { headers: { 'X-API-Key': K } });
-  console.log(path.split('&after')[0], r.status, 'monthly remaining:', r.headers.get('X-MonthlyLimit-Remaining'));
-  if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
-  return (await r.json()).data;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    if (used++ >= MAX) throw new Error('request budget reached');
+    await sleep(1100);   // stay under the 60 requests/minute limit
+    const r = await fetch(`https://www.scio.ly${path}`, { headers: { 'X-API-Key': K } });
+    console.log(path.split('&after')[0], r.status, 'monthly remaining:', r.headers.get('X-MonthlyLimit-Remaining'));
+    if (r.status === 429) {   // rate limited: wait and retry
+      const wait = (+r.headers.get('Retry-After') || 30) * 1000;
+      console.log(`Rate limited, waiting ${wait / 1000}s`); await sleep(wait); continue;
+    }
+    if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
+    return (await r.json()).data;
+  }
+  throw new Error('Still rate limited after 4 tries');
 }
 async function upsert(table, rows) {
   const r = await sb(`${table}?on_conflict=id`, { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify(rows) });
@@ -36,6 +45,7 @@ try {
         ({ id, event, division, difficulty, question, options, subtopics, tournament, base52 })));
       await upsert('practice_answers', ok.map(q => ({ id: q.id, answers: q.answers })));
       after = qs.at(-1).id;
+      if (qs.length < 200) break;   // last page: no need for an extra empty request
     }
   }
 } catch (err) {

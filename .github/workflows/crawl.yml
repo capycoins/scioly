@@ -7,8 +7,8 @@ on:
         default: ''
       max_requests:
         description: Max Scio.ly requests for this run
-        default: '100'
-        
+        default: '25'
+
 jobs:
   crawl:
     runs-on: ubuntu-latest
