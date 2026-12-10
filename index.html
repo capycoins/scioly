@@ -27,7 +27,7 @@ button:hover,.btn:hover{border-color:#34405a}
 .primary{background:var(--accent);border-color:var(--accent);color:#08101f;font-weight:600}
 button:disabled{opacity:.45;cursor:not-allowed}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-input[type=text],input[type=number]{width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--s1);color:var(--text);font:inherit}
+input[type=text],input[type=number],input[type=email],input[type=password]{width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--s1);color:var(--text);font:inherit}
 .panel{background:var(--s1);border:1px solid var(--line);border-radius:16px}
 .stats{display:grid;grid-template-columns:repeat(3,1fr);margin:24px 0}
 .stats>div{padding:18px 22px}.stats>div+div{border-left:1px solid var(--line)}
@@ -84,14 +84,23 @@ footer{text-align:center;color:var(--mute);font-size:.8rem;padding:0 24px 32px}f
   <div class="right">
     <a class="btn" id="adminlink" href="#admin" hidden>Admin</a>
     <div class="coins" id="coins" hidden><span class="dot"></span><span id="bal">0</span></div>
+    <button id="signout" hidden>Sign out</button>
   </div>
 </header>
 
 <main>
   <section id="out" hidden>
-    <h1>Sign in on the main site first</h1>
-    <p class="sub" id="outmsg">This site uses your capycoins account. Sign in at capycoins.github.io, then come back to this tab and it will pick you up.</p>
-    <a class="btn primary" href="https://capycoins.github.io/">Go to capycoins.github.io</a>
+    <h1>Sign in to practice</h1>
+    <p class="sub">Use your capycoins account. Your coins are shared with the main site.</p>
+    <div class="panel card" style="max-width:420px">
+      <label for="email" class="meta" style="display:block">Email</label>
+      <input type="email" id="email" autocomplete="email">
+      <label for="pw" class="meta" style="display:block;margin-top:14px">Password</label>
+      <input type="password" id="pw" autocomplete="current-password">
+      <div class="row"><button class="primary" id="signin">Sign in</button><button id="magic">Email me a link instead</button></div>
+      <p class="msg" id="outmsg"></p>
+      <p class="meta" style="margin:8px 0 0">No account yet? <a href="https://capycoins.github.io/">Create one on the main site</a>.</p>
+    </div>
   </section>
 
   <section id="home" hidden>
@@ -156,8 +165,8 @@ footer{text-align:center;color:var(--mute);font-size:.8rem;padding:0 24px 32px}f
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
-// Same project and same key the main capycoins site uses (the anon key is public by design).
-// The session is shared through localStorage because both sites live on capycoins.github.io.
+// Same Supabase project and anon key as the main capycoins site (the anon key is public by design).
+// Sign-in happens on this page, so accounts and coins are the same as on the main site.
 const SUPABASE_URL = 'https://iuvkbvfgrpxcjunizlde.supabase.co';
 const SUPABASE_ANON_KEY = 'PASTE-THE-ANON-KEY-FROM-THE-MAIN-SITE';
 // If the main site sets a custom `storageKey` in createClient, set the same value here:
@@ -185,13 +194,8 @@ function setBal(n) {
 
 async function boot(session) {
   $('#coins').hidden = !session;
-  if (!session) {
-    $('#adminlink').hidden = true;
-    const keys = Object.keys(localStorage).filter(k => /auth-token/.test(k));
-    $('#outmsg').textContent = 'This site uses your capycoins account. Sign in at capycoins.github.io, then come back to this tab and it will pick you up. ' +
-      (keys.length ? `(Saved sign-in found under: ${keys.join(', ')}. This page looks for: sb-iuvkbvfgrpxcjunizlde-auth-token.)` : '(No saved sign-in was found in this browser for capycoins.github.io.)');
-    return view('out');
-  }
+  $('#signout').hidden = !session;
+  if (!session) { $('#adminlink').hidden = true; return view('out'); }
   const [{ data: adm }, { data: st, error }] = await Promise.all([db.rpc('is_admin'), db.rpc('my_stats')]);
   if (error || !st) { $('#outmsg').textContent = 'The practice database isn’t set up yet. Ask the site owner to run schema.sql.'; return view('out'); }
   S.admin = !!adm; $('#adminlink').hidden = !S.admin;
@@ -312,6 +316,24 @@ $('#save').onclick = async () => {
   const { error } = await db.rpc('admin_save_settings', { p: { rewards_enabled: $('#a-on').checked, easy_cents: k('#a-easy'), medium_cents: k('#a-med'), hard_cents: k('#a-hard'), user_daily_cap_cents: k('#a-ucap'), site_cap_cents: k('#a-scap') } });
   const m = $('#savemsg'); m.className = 'msg ' + (error ? 'b' : 'g'); m.textContent = error ? error.message : 'Saved.'; setTimeout(() => m.textContent = '', 2500);
 };
+
+async function signIn() {
+  const email = $('#email').value.trim(), password = $('#pw').value, m = $('#outmsg');
+  m.className = 'msg';
+  if (!email || !password) { m.textContent = 'Enter your email and password.'; return; }
+  m.textContent = 'Signing in…';
+  const { error } = await db.auth.signInWithPassword({ email, password });
+  if (error) { m.className = 'msg b'; m.textContent = error.message; }
+}
+$('#signin').onclick = signIn;
+$('#pw').addEventListener('keydown', e => { if (e.key === 'Enter') signIn(); });
+$('#magic').onclick = async () => {
+  const email = $('#email').value.trim(), m = $('#outmsg');
+  if (!email) { m.className = 'msg'; m.textContent = 'Enter your email first.'; return; }
+  const { error } = await db.auth.signInWithOtp({ email, options: { shouldCreateUser: false, emailRedirectTo: location.origin + location.pathname } });
+  m.className = 'msg ' + (error ? 'b' : 'g'); m.textContent = error ? error.message : 'Check your email for the sign-in link.';
+};
+$('#signout').onclick = () => db.auth.signOut();
 
 let uid;
 db.auth.onAuthStateChange((_, s) => {
