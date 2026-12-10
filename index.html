@@ -159,11 +159,11 @@ footer{text-align:center;color:var(--mute);font-size:.8rem;padding:0 24px 32px}f
 // Same project and same key the main capycoins site uses (the anon key is public by design).
 // The session is shared through localStorage because both sites live on capycoins.github.io.
 const SUPABASE_URL = 'https://iuvkbvfgrpxcjunizlde.supabase.co';
-const SUPABASE_ANON_KEY = 'sb_publishable_mUAmcG1Bwv9KctqTcfLdqw_W0fbmX6S';
+const SUPABASE_ANON_KEY = 'PASTE-THE-ANON-KEY-FROM-THE-MAIN-SITE';
 // If the main site sets a custom `storageKey` in createClient, set the same value here:
 const STORAGE_KEY = undefined;
 
-const db = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { storageKey: STORAGE_KEY } });
+const db = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, STORAGE_KEY ? { auth: { storageKey: STORAGE_KEY } } : {});
 const $ = s => document.querySelector(s);
 const fmt = n => Number(n).toLocaleString(undefined, { maximumFractionDigits: 2 });
 const hue = s => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7);
@@ -185,7 +185,13 @@ function setBal(n) {
 
 async function boot(session) {
   $('#coins').hidden = !session;
-  if (!session) { $('#adminlink').hidden = true; return view('out'); }
+  if (!session) {
+    $('#adminlink').hidden = true;
+    const keys = Object.keys(localStorage).filter(k => /auth-token/.test(k));
+    $('#outmsg').textContent = 'This site uses your capycoins account. Sign in at capycoins.github.io, then come back to this tab and it will pick you up. ' +
+      (keys.length ? `(Saved sign-in found under: ${keys.join(', ')}. This page looks for: sb-iuvkbvfgrpxcjunizlde-auth-token.)` : '(No saved sign-in was found in this browser for capycoins.github.io.)');
+    return view('out');
+  }
   const [{ data: adm }, { data: st, error }] = await Promise.all([db.rpc('is_admin'), db.rpc('my_stats')]);
   if (error || !st) { $('#outmsg').textContent = 'The practice database isn’t set up yet. Ask the site owner to run schema.sql.'; return view('out'); }
   S.admin = !!adm; $('#adminlink').hidden = !S.admin;
