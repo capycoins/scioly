@@ -1,0 +1,20 @@
+name: Crawl Scio.ly questions
+on:
+  workflow_dispatch:
+    inputs:
+      max_requests:
+        description: Max Scio.ly requests for this run
+        default: '100'
+jobs:
+  crawl:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: node scripts/crawl.mjs
+        env:
+          SCIOLY_API_KEY: ${{ secrets.SCIOLY_API_KEY }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          MAX_REQUESTS: ${{ inputs.max_requests }}
