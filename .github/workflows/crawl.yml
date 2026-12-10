@@ -2,6 +2,9 @@ name: Crawl Scio.ly questions
 on:
   workflow_dispatch:
     inputs:
+      events:
+        description: Comma-separated event names to import (part of a name is fine). Leave empty for all events.
+        default: ''
       max_requests:
         description: Max Scio.ly requests for this run
         default: '100'
@@ -17,4 +20,5 @@ jobs:
           SCIOLY_API_KEY: ${{ secrets.SCIOLY_API_KEY }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          EVENTS: ${{ inputs.events }}
           MAX_REQUESTS: ${{ inputs.max_requests }}

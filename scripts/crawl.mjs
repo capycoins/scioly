@@ -19,7 +19,12 @@ async function upsert(table, rows) {
 }
 
 try {
-  for (const event of await sci('/api/meta/events')) {
+  const want = (process.env.EVENTS || '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
+  const all = await sci('/api/meta/events');
+  const events = want.length ? all.filter(e => want.some(w => e.toLowerCase().includes(w))) : all;
+  if (want.length && !events.length) throw new Error(`No event matched. Available: ${all.join(', ')}`);
+  console.log('Importing:', events.join(', '));
+  for (const event of events) {
     const e = encodeURIComponent(event);
     const [last] = await (await sb(`practice_questions?select=id&event=eq.${e}&order=id.desc&limit=1`)).json();
     let after = last?.id;
